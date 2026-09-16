@@ -1,4 +1,5 @@
 import baseApi from "@/composables/baseApi"
+import type { RouteLocationRaw } from "vue-router"
 import type { TaskAction } from "./types"
 
 /**
@@ -14,7 +15,12 @@ import type { TaskAction } from "./types"
  */
 export type TaskResolution =
   | { type: "request"; request: (targetId: string) => Promise<unknown>; successMessage: string }
-  | { type: "navigate"; to: string; message: string }
+  | { type: "local" }
+  | {
+      type: "navigate"
+      to: RouteLocationRaw | ((targetId: string) => RouteLocationRaw)
+      message: string
+    }
 
 export function resolveForAction(action: TaskAction): TaskResolution {
   switch (action) {
@@ -39,12 +45,18 @@ export function resolveForAction(action: TaskAction): TaskResolution {
       return { type: "navigate", to: "/orders", message: "Book the shipment from the order" }
     case "send_reminder":
       return { type: "navigate", to: "/orders", message: "Send the reminder from the order" }
+    case "review_memos":
+      return {
+        type: "navigate",
+        to: (orderId) => ({ path: "/orders", query: { order_id: orderId, view: "memos" } }),
+        message: "Review the memo on the order",
+      }
     case "mark_paid":
       return { type: "navigate", to: "/orders", message: "Record the payment on the order" }
     case "reschedule":
       return { type: "navigate", to: "/orders", message: "Reschedule the delivery from the order" }
     case "add_stock":
-      return { type: "navigate", to: "/inventory", message: "Add stock from inventory" }
+      return { type: "local" }
     case "discount_or_use":
       return { type: "navigate", to: "/inventory", message: "Apply a discount from inventory" }
     case "start_run":

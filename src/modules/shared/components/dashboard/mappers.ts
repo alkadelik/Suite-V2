@@ -9,8 +9,9 @@ import { formatCurrency } from "@/utils/format-currency"
 import { formatDate } from "@/utils/formatDate"
 import { pluralize } from "@/utils/pluralize"
 import type {
+  IApiMemoTask,
   IApiRestockData,
-  IApiRestockItem,
+  IApiRestockTask,
   IApiTask,
   ICreditApiData,
   IHealthApiData,
@@ -57,6 +58,18 @@ function severityToStatus(severity: string | null): VitalStatus {
       return "positive"
     default:
       return "neutral"
+  }
+}
+
+/** Backend task severity → the existing worklist card tones. */
+function severityToTone(severity: string | null): TaskTone {
+  switch (severity) {
+    case "high":
+      return "danger"
+    case "medium":
+      return "warning"
+    default:
+      return "plain"
   }
 }
 
@@ -204,6 +217,7 @@ export function mapCreditToReceivables(c: ICreditApiData): IReceivablesPanel {
 const ACTION_MAP: Record<string, { action: TaskAction; label: string }> = {
   mark_fulfilled: { action: "mark_sent", label: "Resolve" },
   remind_customer: { action: "send_reminder", label: "Send Reminder" },
+  review_memos: { action: "review_memos", label: "Review" },
   create_shipment: { action: "create_shipment", label: "Create" },
   close_popup: { action: "close_popup", label: "Close Popup" },
   redeliver: { action: "reschedule", label: "Redeliver" },
@@ -238,6 +252,8 @@ export const TASK_TYPE_ORDER: Record<string, number> = {
   create_shipment: 20,
   close_popup: 30,
   redeliver: 40,
+  memo_merchant_action: 50,
+  restock_buy: 60,
   pickup_reminder: 80,
 }
 
@@ -324,28 +340,96 @@ export function mapTask(task: IApiTask): ITask {
   }
 }
 
-// ---- Restock tasks (GET /health-center/tasks/restock/) ----
-// UNVERIFIED shape (empty in the sample store) — read defensively.
-function restockCard(item: IApiRestockItem, kind: "product" | "material", index: number): ITask {
-  const name = item.name ?? (kind === "product" ? "product" : "material")
-  const left = item.available_stock
+// ---- Memo tasks (GET /health-center/tasks/memos/) ----
+
+/**
+ * A memo task is already qualified and grouped by order on the backend. Keep it
+ * as one flat card that opens the existing order memo drawer; the dashboard
+ * must not independently decide which memos are actionable.
+ */
+export function mapMemoTask(task: IApiMemoTask): ITask {
+  const countValue = Number(task.title_inputs.count)
+  const count = Number.isFinite(countValue) && countValue > 0 ? countValue : task.detail_rows.length
+  const orderUid = task.order?.uid || task.condition_inputs.order_uid
+  const orderNumber = task.order?.order_number || task.title_inputs.order_number
+  const oldestMemoAge = task.detail_rows.reduce(
+    (oldest, memo) => Math.max(oldest, Number(memo.age_days) || 0),
+    0,
+  )
+  const waitingAge = oldestMemoAge || Number(task.ranking_inputs.age_days) || 0
+  const atRisk = task.ranking_inputs.money_at_risk
+  const title = orderNumber
+    ? `Review ${count} ${pluralize("memo", count)} for #${orderNumber}`
+    : `Review ${count} ${pluralize("memo", count)}`
+  const subtitleParts = [
+    task.order?.customer_name,
+    `${ageLabel(waitingAge)} awaiting your action`,
+  ].filter(Boolean)
+
   return {
-    id: item.uid ?? `restock-${kind}-${index}`,
+    id: orderUid || `memo-${task.rank}`,
     variant: "flat",
-    title: `Buy ${name}`,
-    subtitle: left != null ? `Only ${left} left` : null,
+    title,
+    subtitle: subtitleParts.join("  •  "),
+    tags: [{ label: "Memo", color: "blue" }],
+    tone: severityToTone(task.severity),
+    action: orderUid ? "review_memos" : undefined,
+    actionLabel: orderUid ? "Review" : undefined,
+    amountLabel: atRisk && parseFloat(atRisk) > 0 ? money(atRisk) : null,
+  }
+}
+
+// ---- Restock tasks (GET /health-center/tasks/restock/) ----
+
+/**
+ * Restock qualification and rank belong to the backend. The task targets an
+ * inventory variant, so its variant UID is also the client action target.
+ */
+export function mapRestockTask(
+  task: IApiRestockTask,
+  kind: "product" | "material",
+  index: number,
+): ITask {
+  const item = task.item
+  const name = item?.name || task.title_inputs.item_name || kind
+  const available = item?.available ?? task.title_inputs.available
+  const threshold = item?.threshold ?? task.title_inputs.threshold
+  const netAvailable = Number(task.condition_inputs.net_available)
+  const reorderPoint = Number(task.condition_inputs.reorder_point)
+  const hasValidRestockCondition = Number.isFinite(netAvailable) && Number.isFinite(reorderPoint)
+  const unit = item?.unit || "units"
+  const variantUid = task.condition_inputs.variant_uid || item?.uid
+  const canOpenStockFlow =
+    kind === "product" &&
+    task.resolving_action === "add_stock" &&
+    !!variantUid &&
+    hasValidRestockCondition
+  const verb = task.task_type === "restock_buy" ? "Buy" : "Restock"
+  const availableNumber = Number(available)
+  const availableLabel =
+    Number.isFinite(availableNumber) && availableNumber < 0
+      ? `${Math.abs(availableNumber)} ${unit} short`
+      : `${available} ${unit} available`
+  const subtitle = [availableLabel, `Reorder at ${threshold} ${unit}`]
+
+  return {
+    id: variantUid || `restock-${kind}-${task.rank || index}`,
+    variant: "flat",
+    title: `${verb} ${name}`,
+    subtitle: subtitle.join("  •  "),
     tags: [{ label: kind === "product" ? "Product" : "Raw material", color: "alt" }],
-    tone: "plain",
-    action: "add_stock",
-    actionLabel: "Add Stock",
+    tone: severityToTone(task.severity),
+    action: canOpenStockFlow ? "add_stock" : undefined,
+    actionLabel: canOpenStockFlow ? "Add Stock" : undefined,
     amountLabel: null,
+    restockCondition: hasValidRestockCondition ? { netAvailable, reorderPoint } : undefined,
   }
 }
 
 export function mapRestock(data: IApiRestockData): ITask[] {
   return [
-    ...data.products.map((p, i) => restockCard(p, "product", i)),
-    ...data.materials.map((m, i) => restockCard(m, "material", i)),
+    ...data.products.map((task, i) => mapRestockTask(task, "product", i)),
+    ...data.materials.map((task, i) => mapRestockTask(task, "material", i)),
   ]
 }
 

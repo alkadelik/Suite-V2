@@ -269,6 +269,13 @@ export interface IGetProductResponse {
   message?: string
 }
 
+// Single product-variant details response
+export interface IGetProductVariantResponse {
+  error: unknown
+  message: string
+  data: IProductVariantDetails
+}
+
 // Generic product response (for create, update, delete)
 export interface IProductResponse {
   success: boolean
@@ -445,6 +452,12 @@ export interface IReduceStockPayload {
   reason: string
   reference?: string
   note: string
+}
+
+export interface IStockMutationSuccess {
+  type: "add" | "reduce"
+  variantUid: string
+  quantity: number
 }
 
 // Stock transfer item

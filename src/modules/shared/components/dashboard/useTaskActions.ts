@@ -4,7 +4,13 @@ import { useQueryClient } from "@tanstack/vue-query"
 import { toast } from "@/composables/useToast"
 import { formatError } from "@/utils/error-handler"
 import { resolveForAction } from "./taskActions"
-import type { ITask, ITaskResolveEvent, IWorklistResponse } from "./types"
+import { removeWorklistTasks } from "./worklistCache"
+import type { ITaskResolveEvent } from "./types"
+
+interface TaskActionOptions {
+  /** Resolve page-owned flows, such as opening the dashboard's stock modal. */
+  resolveLocal?: (event: ITaskResolveEvent) => Promise<void> | void
+}
 
 /**
  * Wires worklist task/row/bulk actions to their resolution (DASH-24), reusing
@@ -17,50 +23,36 @@ import type { ITask, ITaskResolveEvent, IWorklistResponse } from "./types"
  * - On failure the card stays actionable and a specific error toast is shown.
  * - Bulk actions resolve every row or report how many failed.
  */
-export function useTaskActions() {
+export function useTaskActions(options: TaskActionOptions = {}) {
   const router = useRouter()
   const queryClient = useQueryClient()
   /** Target ids with an action in flight — drives per-row/card button loading. */
   const loadingIds = ref<string[]>([])
 
-  /**
-   * Remove resolved items from the cached worklist right away: a matching flat
-   * card (id === popup/order uid) is dropped; matching aggregate rows are pulled
-   * and, if a card has no rows left, the card is dropped too.
-   */
-  function removeResolved(ids: string[]) {
-    const idSet = new Set(ids)
-    queryClient.setQueryData<IWorklistResponse>(["dashboard", "worklist"], (old) => {
-      if (!old) return old
-      let removedCards = 0
-      const tasks = old.tasks.reduce<ITask[]>((acc, task) => {
-        if (idSet.has(task.id)) {
-          removedCards++
-          return acc
-        }
-        if (task.rows?.length) {
-          const rows = task.rows.filter((row) => !idSet.has(row.id))
-          if (rows.length === 0) {
-            removedCards++
-            return acc
-          }
-          acc.push({ ...task, rows })
-          return acc
-        }
-        acc.push(task)
-        return acc
-      }, [])
-      return { ...old, tasks, count: Math.max(0, old.count - removedCards) }
-    })
-  }
-
   async function resolve(event: ITaskResolveEvent) {
     const resolution = resolveForAction(event.action)
+
+    // Page-owned flows still use this composable's loading and error handling.
+    if (resolution.type === "local") {
+      if (loadingIds.value.includes(event.targetId)) return
+      loadingIds.value = [...loadingIds.value, event.targetId]
+      try {
+        if (!options.resolveLocal) throw new Error("This task action is unavailable")
+        await options.resolveLocal(event)
+      } catch (error) {
+        toast.error(formatError(error))
+      } finally {
+        loadingIds.value = loadingIds.value.filter((id) => id !== event.targetId)
+      }
+      return
+    }
 
     // Multi-step actions: send the merchant to the existing flow to finish there.
     if (resolution.type === "navigate") {
       toast.info(resolution.message)
-      await router.push(resolution.to)
+      const destination =
+        typeof resolution.to === "function" ? resolution.to(event.targetId) : resolution.to
+      await router.push(destination)
       return
     }
 
@@ -80,7 +72,7 @@ export function useTaskActions() {
 
       // Remove resolved items immediately, then re-fetch to confirm.
       if (succeededIds.length) {
-        removeResolved(succeededIds)
+        removeWorklistTasks(queryClient, succeededIds)
         void queryClient.invalidateQueries({ queryKey: ["dashboard"] })
       }
 

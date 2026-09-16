@@ -21,6 +21,7 @@ import {
   IProductStats,
   IProductCategory,
   IProductVariantDetails,
+  IGetProductVariantResponse,
 } from "./types"
 import { inventoryKeys } from "./queryKeys"
 
@@ -277,6 +278,12 @@ export function useGetProduct(
       return !!uidValue && enabledValue
     },
   })
+}
+
+/** Fetch an exact inventory variant for focused stock flows. */
+export async function fetchProductVariant(uid: string): Promise<IGetProductVariantResponse> {
+  const { data } = await baseApi.get<IGetProductVariantResponse>(`/inventory/variants/${uid}/`)
+  return data
 }
 
 /** add stock to variant */

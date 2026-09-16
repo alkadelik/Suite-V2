@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/vue-query"
 import { useAuthStore } from "@modules/auth/store"
 import type {
   IApiEnvelope,
+  IApiMemoTasksData,
   IApiRestockData,
   IApiTasksData,
   IAwarenessRail,
@@ -17,8 +18,9 @@ import {
   mapActivePopups,
   mapCreditToReceivables,
   mapHealthToVitals,
+  mapMemoTask,
   mapOrdersInFlight,
-  mapRestock,
+  mapRestockTask,
   mapSummary,
   mapTask,
   TASK_TYPE_ORDER,
@@ -57,8 +59,8 @@ export function useGetDashboardHealth() {
 
 /**
  * Greeting, summary line and ranked worklist (DASH-20/22). The worklist is
- * assembled from three task endpoints (fulfillment, popups, restock) plus the
- * summary; tasks are ordered by task-type priority then per-endpoint rank.
+ * assembled from the fulfillment, popup, memo and restock task endpoints plus
+ * the summary; tasks are ordered by task-type priority then per-endpoint rank.
  */
 export function useGetWorklist() {
   return useQuery<IWorklistResponse>({
@@ -66,19 +68,41 @@ export function useGetWorklist() {
     queryFn: async () => {
       if (USE_MOCK) return mockResolve(WORKLIST_FIXTURE, 550)
 
-      const [summary, fulfillment, popups, restock] = await Promise.all([
+      const [summary, fulfillment, popups, memos, restock] = await Promise.all([
         getData<ISummaryApiData>("/health-center/summary/"),
         getData<IApiTasksData>("/health-center/tasks/fulfillment/"),
         getData<IApiTasksData>("/health-center/tasks/popups/"),
+        getData<IApiMemoTasksData>("/health-center/tasks/memos/"),
         getData<IApiRestockData>("/health-center/tasks/restock/"),
       ])
 
-      // Order fulfillment + popup tasks by type priority, then rank.
-      const ranked = [...fulfillment.tasks, ...popups.tasks]
-        .map((t) => ({ order: TASK_TYPE_ORDER[t.task_type] ?? 50, rank: t.rank, task: mapTask(t) }))
-        .sort((a, b) => a.order - b.order || a.rank - b.rank)
+      // Each endpoint owns qualification and rank within its family. The client
+      // only maps each verified contract and applies the established family order.
+      const ranked = [
+        ...[...fulfillment.tasks, ...popups.tasks].map((t) => ({
+          order: TASK_TYPE_ORDER[t.task_type] ?? 50,
+          rank: t.rank,
+          task: mapTask(t),
+        })),
+        ...memos.tasks.map((t) => ({
+          order: TASK_TYPE_ORDER[t.task_type] ?? 50,
+          rank: t.rank,
+          task: mapMemoTask(t),
+        })),
+      ].sort((a, b) => a.order - b.order || a.rank - b.rank)
 
-      const restockTasks = mapRestock(restock).map((task, i) => ({ order: 60, rank: i, task }))
+      const restockTasks = [
+        ...restock.products.map((task, i) => ({
+          order: TASK_TYPE_ORDER[task.task_type] ?? 60,
+          rank: task.rank,
+          task: mapRestockTask(task, "product", i),
+        })),
+        ...restock.materials.map((task, i) => ({
+          order: TASK_TYPE_ORDER[task.task_type] ?? 60,
+          rank: task.rank,
+          task: mapRestockTask(task, "material", i),
+        })),
+      ]
 
       const tasks: ITask[] = [...ranked, ...restockTasks]
         .sort((a, b) => a.order - b.order || a.rank - b.rank)

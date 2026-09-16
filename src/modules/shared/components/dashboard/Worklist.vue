@@ -55,10 +55,16 @@ import Chip from "@components/Chip.vue"
 import EmptyState from "@components/EmptyState.vue"
 import TaskCard from "./TaskCard.vue"
 import { useTaskActions } from "./useTaskActions"
-import type { ITask } from "./types"
+import type { ITask, ITaskResolveEvent } from "./types"
 
-withDefaults(
-  defineProps<{ tasks?: ITask[]; count?: number; loading?: boolean; error?: boolean }>(),
+const props = withDefaults(
+  defineProps<{
+    tasks?: ITask[]
+    count?: number
+    loading?: boolean
+    error?: boolean
+    resolveLocal?: (event: ITaskResolveEvent) => Promise<void> | void
+  }>(),
   {
     tasks: () => [],
     count: 0,
@@ -67,7 +73,7 @@ withDefaults(
   },
 )
 
-const { loadingIds, resolve } = useTaskActions()
+const { loadingIds, resolve } = useTaskActions({ resolveLocal: props.resolveLocal })
 
 // Aggregate cards default to collapsed (first 3 rows); we track the EXPANDED set
 // so the state survives a background refetch (DASH-23).

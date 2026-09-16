@@ -8,15 +8,21 @@
   >
     <div class="space-y-4">
       <IconHeader icon-name="shop-add" subtext="Record a stock-in movement to update inventory.">
-        <template v-if="variantAttributes && variantAttributes.length > 0" #header-content>
-          <div class="flex flex-wrap gap-1">
-            <Chip
-              v-for="attr in variantAttributes"
-              :key="attr.uid"
-              :label="attr.attribute_value"
-              color="primary"
-              size="sm"
-            />
+        <template #header-content>
+          <div class="min-w-0 space-y-1">
+            <p class="text-core-800 truncate font-medium">{{ productName }}</p>
+            <div
+              v-if="variantAttributes && variantAttributes.length > 0"
+              class="flex flex-wrap gap-1"
+            >
+              <Chip
+                v-for="attr in variantAttributes"
+                :key="attr.uid"
+                :label="attr.attribute_value"
+                color="primary"
+                size="sm"
+              />
+            </div>
           </div>
         </template>
       </IconHeader>
@@ -101,7 +107,12 @@ import { useQueryClient } from "@tanstack/vue-query"
 import { inventoryCache } from "../cache"
 import { displayError } from "@/utils/error-handler"
 import { toast } from "@/composables/useToast"
-import type { IAddStockPayload, IReduceStockPayload, IProductVariantAttribute } from "../types"
+import type {
+  IAddStockPayload,
+  IReduceStockPayload,
+  IProductVariantAttribute,
+  IStockMutationSuccess,
+} from "../types"
 import { useSettingsStore } from "@modules/settings/store"
 import { getAddStockDefaults } from "../stock-form"
 
@@ -118,6 +129,7 @@ interface Props {
 
 interface Emits {
   (e: "close"): void
+  (e: "success", payload: IStockMutationSuccess): void
 }
 
 const props = defineProps<Props>()
@@ -226,6 +238,7 @@ const onSubmit = handleSubmit((values) => {
     const onSuccess = () => {
       toast.success("Stock added successfully")
       inventoryCache.stockChanged(queryClient, props.productUid)
+      emit("success", { type: "add", variantUid: props.variantUid, quantity: payload.quantity })
       emit("close")
     }
 
@@ -243,6 +256,11 @@ const onSubmit = handleSubmit((values) => {
     const onSuccess = () => {
       toast.success("Stock reduced successfully")
       inventoryCache.stockChanged(queryClient, props.productUid)
+      emit("success", {
+        type: "reduce",
+        variantUid: props.variantUid,
+        quantity: reducePayload.quantity,
+      })
       emit("close")
     }
 

@@ -47,6 +47,7 @@ export type TaskAction =
   | "create_shipment"
   | "reschedule"
   | "send_reminder"
+  | "review_memos"
   | "add_stock"
   | "start_run"
   | "discount_or_use"
@@ -78,6 +79,11 @@ export interface ITaskRow {
   actionLabel: string
 }
 
+export interface IRestockCondition {
+  netAvailable: number
+  reorderPoint: number
+}
+
 export interface ITask {
   id: string
   variant: TaskVariant
@@ -96,6 +102,8 @@ export interface ITask {
   rows?: ITaskRow[]
   /** Aggregate cards: optional bulk action shown in the expanded state. */
   bulkActionLabel?: string | null
+  /** Backend-owned replenishment condition used for safe optimistic resolution. */
+  restockCondition?: IRestockCondition
 }
 
 export interface IWorklistResponse {
@@ -269,20 +277,88 @@ export interface IApiTasksData {
   task_count: number
 }
 
-/**
- * GET /health-center/tasks/restock — products + materials to replenish.
- * Shape unverified: this store returned empty arrays, so fields are best-effort
- * and read defensively in the mapper. Refine once a store with restock data exists.
- */
-export interface IApiRestockItem {
-  uid?: string
-  name?: string
-  available_stock?: number | string
-  reorder_threshold?: number | string
-  type?: string
+/** A memo awaiting merchant action within one order-level memo task. */
+export interface IApiMemoTaskDetailRow {
+  memo_uid: string
+  title: string
+  severity: string
+  awaiting: string
+  age_days: number
 }
+
+/** The order attached to a merchant-action memo task. */
+export interface IApiMemoTaskOrder {
+  uid: string
+  order_number: string
+  customer_name: string
+  age_days: number
+}
+
+/** GET /health-center/tasks/memos/ — one order whose open memos need merchant action. */
+export interface IApiMemoTask {
+  task_type: string
+  family: string
+  severity: string | null
+  delivery_method: null
+  title_inputs: { count: number; order_number: string }
+  condition_inputs: { count: number; order_uid: string }
+  resolving_action: string
+  ranking_inputs: { age_days: number; money_at_risk: string | null }
+  rank: number
+  detail_rows: IApiMemoTaskDetailRow[]
+  batch: null
+  popup: null
+  item: null
+  order: IApiMemoTaskOrder
+}
+
+export interface IApiMemoTasksData {
+  tasks: IApiMemoTask[]
+  task_count: number
+}
+
+/** Item snapshot carried by a restock task. The UID identifies the variant. */
+export interface IApiRestockTaskItem {
+  uid: string
+  name: string
+  sku: string
+  item_class: string
+  item_type: string
+  sourcing: string
+  available: number
+  threshold: number
+  unit: string
+}
+
+/** GET /health-center/tasks/restock/ — one backend-qualified replenishment task. */
+export interface IApiRestockTask {
+  task_type: string
+  family: string
+  severity: string | null
+  delivery_method: null
+  title_inputs: {
+    item_name: string
+    sku: string
+    available: number
+    threshold: number
+  }
+  condition_inputs: {
+    variant_uid?: string
+    net_available: number
+    reorder_point: number
+  }
+  resolving_action: string
+  ranking_inputs: { age_days: number | null; money_at_risk: string | null }
+  rank: number
+  detail_rows: null
+  batch: null
+  popup: null
+  item: IApiRestockTaskItem | null
+  order: null
+}
+
 export interface IApiRestockData {
-  products: IApiRestockItem[]
-  materials: IApiRestockItem[]
+  products: IApiRestockTask[]
+  materials: IApiRestockTask[]
   task_count: number
 }

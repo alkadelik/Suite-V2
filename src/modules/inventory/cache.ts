@@ -377,6 +377,8 @@ export const inventoryCache = {
     void invalidate(queryClient, inventoryKeys.catalog.all)
     void invalidate(queryClient, inventoryKeys.variants.all)
     void invalidate(queryClient, inventoryKeys.movements.all)
+    // Command Center restock tasks are derived from inventory availability.
+    void invalidate(queryClient, ["dashboard"])
   },
   popupAllocationChanged(queryClient: QueryClient, productUid?: string) {
     if (productUid) void invalidate(queryClient, inventoryKeys.products.detail(productUid))

@@ -100,12 +100,13 @@ export function useGetOrderDashboard() {
   })
 }
 
-/** Fetch single order by ID */
-export function useGetOrderById(id: string) {
-  return useApiQuery<TOrderResponse>({
-    url: `/orders/${id}/`,
-    key: `orders/${id}`,
+/** Fetch single order by ID, including IDs supplied reactively by deep links. */
+export function useGetOrderById(id: MaybeRefOrGetter<string>) {
+  return useApiQuery<TOrder>({
+    url: computed(() => `/orders/${toValue(id)}/`),
+    key: computed(() => `orders/${toValue(id)}`),
     selectData: true,
+    enabled: computed(() => Boolean(toValue(id))),
   })
 }
 

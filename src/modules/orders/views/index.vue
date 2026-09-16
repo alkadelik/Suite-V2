@@ -23,6 +23,7 @@ import {
   useGenerateInvoice,
   useGenerateReceipt,
   useGetOrderDashboard,
+  useGetOrderById,
   useGetOrders,
   useMarkOrderAsPaid,
   useVoidOrder,
@@ -467,6 +468,11 @@ const route = useRoute()
 
 const router = useRouter()
 
+const linkedOrderId = computed(() =>
+  typeof route.query.order_id === "string" ? route.query.order_id : "",
+)
+const { data: linkedOrder } = useGetOrderById(linkedOrderId)
+
 // Watch for route query to open create modal/drawer
 watch(
   () => route.query.create,
@@ -478,20 +484,36 @@ watch(
   { immediate: true },
 )
 
-// Watch for order_id query param to auto-open order details (from row click or notifications)
+// A direct lookup makes dashboard/notification links work even when the order is
+// not present on the current table page. `view=memos` reuses the normal memo drawer.
 watch(
-  [() => route.query.order_id, () => orders.value],
-  ([orderId, ordersData]) => {
-    if (orderId && typeof orderId === "string" && ordersData?.results?.length) {
-      const order = ordersData.results.find((o: TOrder) => o.uid === orderId)
-      if (order) {
-        selectedOrder.value = order
-        openDetails.value = true
-      }
+  [linkedOrderId, () => route.query.view, linkedOrder],
+  ([orderId, view, order]) => {
+    if (!orderId || !order || order.uid !== orderId) {
+      openMemo.value = false
+      openDetails.value = false
+      return
     }
+
+    selectedOrder.value = order
+    if (view === "memos") {
+      openDetails.value = false
+      openMemo.value = true
+      return
+    }
+
+    openMemo.value = false
+    openDetails.value = true
   },
   { immediate: true },
 )
+
+const handleMemoClose = () => {
+  openMemo.value = false
+  if (route.query.order_id) {
+    router.replace({ query: { ...route.query, order_id: undefined, view: undefined } })
+  }
+}
 
 const handleAction = (action: string, order: TOrder) => {
   selectedOrder.value = order
@@ -870,7 +892,7 @@ const handleCloseShipmentDetails = () => {
       v-if="selectedOrder"
       :order="selectedOrder"
       :open="openMemo"
-      @close="openMemo = false"
+      @close="handleMemoClose"
       @refresh="handleRefresh"
     />
 
