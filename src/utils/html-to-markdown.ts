@@ -74,6 +74,15 @@ export function markdownToHtml(markdown: string): string {
   // First, normalize line endings
   html = html.replace(/\r\n/g, "\n")
 
+  // Escape HTML first: the result is rendered with v-html, and the stored text can
+  // hold raw tags (htmlToMarkdown decodes &lt;/&gt;, and the API accepts any string).
+  html = html
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;")
+
   // Handle underline (++text++) - do this before other processing
   html = html.replace(/\+\+([^+]+)\+\+/g, "<u>$1</u>")
 
