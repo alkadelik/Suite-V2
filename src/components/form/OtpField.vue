@@ -53,7 +53,7 @@
 <script setup lang="ts">
 import { capitalizeFirstChar } from "@/utils/format-strings"
 import Icon from "@components/Icon.vue"
-import { ref, onMounted, watch, computed } from "vue"
+import { ref, onMounted, watch, computed, type ClassValue } from "vue"
 
 /**
  * Props interface for the OtpField component
@@ -80,7 +80,7 @@ interface OtpFieldProps {
   /** The id attribute for the first input */
   id?: string
   /** Additional CSS classes for the container */
-  class?: string
+  class?: ClassValue
   /** Whether to allow only digits (0-9) or alphanumeric characters
    * @default true
    */
@@ -135,9 +135,7 @@ const gridCols = computed(() => {
   return `grid-cols-${props.length}` // No separators for other lengths
 })
 
-const containerClass = computed(() => {
-  return [props.class].filter(Boolean).join(" ")
-})
+const containerClass = computed(() => props.class)
 
 const inputClasses = computed(() => {
   const baseClasses =
