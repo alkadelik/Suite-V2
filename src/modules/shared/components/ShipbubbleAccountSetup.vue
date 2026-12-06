@@ -277,7 +277,7 @@
             <img src="/images/shipbubble-arrow.png" alt="red arrow" />
             <div class="h-14 w-14 rounded-3xl border-4 border-solid border-[#FEAA0033]">
               <img
-                src="/LYW-icon.svg?url"
+                src="/LYW-icon.svg"
                 class="h-full w-full rounded-[1.25rem] object-cover"
                 alt="leyyow icon"
               />
