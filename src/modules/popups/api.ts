@@ -80,7 +80,7 @@ export function useGetEventfulPopups(
 
 export function useGetEventfulPopupById(id: string) {
   return useApiQuery<EventfulPopup>({
-    url: `/eventful/events/${id}`,
+    url: `/eventful/events/${id}/`,
     key: `eventful-popup-${id}`,
     selectData: true,
     refetchOnWindowFocus: true,

@@ -19,6 +19,6 @@ export function useGetSubscribers(
 export function useExportSubscribers() {
   return useMutation({
     mutationFn: (payload: ISubscriberExportPayload) =>
-      baseApi.post("/stores/email/export/", payload),
+      baseApi.post("/stores/emails/export/", payload),
   })
 }
