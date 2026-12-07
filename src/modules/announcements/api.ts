@@ -1,9 +1,7 @@
-// Two endpoints at `/api/*` (not the app's usual `/api/v2`): `GET /api/me`
-// (once per session) and `POST /api/flags` (idempotent).
+// salt serves these under `/api/v2/accounts/`: `GET profile/` (once per session,
+// carries `flags`) and `POST flags/` (idempotent).
 
 import baseApi from "@/composables/baseApi"
-
-const apiBase = (import.meta.env.VITE_API_BASE_URL as string) + "/api"
 
 export interface MeResponse {
   created_at: string
@@ -18,7 +16,7 @@ function unwrap(payload: MeEnvelope): MeResponse {
 }
 
 export async function fetchMe(): Promise<MeResponse> {
-  const { data } = await baseApi.get<MeEnvelope>("/me", { baseURL: apiBase })
+  const { data } = await baseApi.get<MeEnvelope>("/accounts/profile/")
   const me = unwrap(data)
   return {
     created_at: me.created_at,
@@ -28,5 +26,5 @@ export async function fetchMe(): Promise<MeResponse> {
 }
 
 export async function postFlag(key: string): Promise<void> {
-  await baseApi.post("/flags", { key }, { baseURL: apiBase })
+  await baseApi.post("/accounts/flags/", { key })
 }
