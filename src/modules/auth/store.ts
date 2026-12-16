@@ -41,11 +41,13 @@ export const useAuthStore = defineStore(
 
     const logout = (redirect?: boolean) => {
       clearAuth()
-      // clear local storage - auth, settings, etc.
+      // clear every persisted store that holds account or store data. Kept on
+      // purpose: "walkthroughs" (keyed per user) and "user_consent" (per device).
       localStorage.removeItem("auth")
       localStorage.removeItem("settings")
       localStorage.removeItem("production")
       localStorage.removeItem("expenses")
+      localStorage.removeItem("reports")
       // clear sentry user context
       Sentry.setUser(null)
 
