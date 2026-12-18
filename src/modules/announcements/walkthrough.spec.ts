@@ -77,7 +77,7 @@ describe("walkthrough registry", () => {
       },
       {
         title: "Review and manage your discount",
-        body: "Track your discount details, monitor activity and update the promotion whenever your campaign changes.",
+        body: "Track your discount details, monitor activity and update the discount whenever your plans change.",
       },
     ])
     expect(WALKTHROUGHS.discounts.steps.map((step) => step.instruction)).toEqual([
